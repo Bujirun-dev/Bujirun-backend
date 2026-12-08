@@ -48,6 +48,11 @@ public class Group {
         this.maxMembers = maxMembers;
     }
 
+    // 모집을 마감한다. 정원을 현재 인원에 맞춰 더 이상 참여할 수 없게 한다.
+    public void closeRecruitment(int currentMembers) {
+        this.maxMembers = currentMembers;
+    }
+
     @PrePersist
     void prePersist() {
         this.createdAt = LocalDateTime.now();

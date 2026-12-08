@@ -59,6 +59,14 @@ public class GroupController {
         return ApiResponse.ok(groupService.join(req, userId));
     }
 
+    @Operation(summary = "현재 인원으로 시작", description = "방장이 모집을 마감하고 지금 모인 인원으로 일정을 시작합니다. 정원이 현재 인원으로 변경됩니다.")
+    @PostMapping("/{groupId}/start")
+    public ApiResponse<GroupResponse> startWithCurrentMembers(
+            @PathVariable UUID groupId,
+            @AuthenticationPrincipal UUID userId) {
+        return ApiResponse.ok(groupService.startWithCurrentMembers(groupId, userId));
+    }
+
     @Operation(summary = "내 그룹 목록 조회", description = "현재 로그인한 사용자가 속한 그룹 목록을 조회합니다.")
     @GetMapping("/me")
     public ApiResponse<List<GroupResponse>> myGroups(@AuthenticationPrincipal UUID userId) {

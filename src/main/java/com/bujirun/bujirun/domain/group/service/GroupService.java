@@ -95,6 +95,22 @@ public class GroupService {
         return GroupResponse.from(group);
     }
 
+    // 방장이 남은 친구를 기다리지 않고 지금 모인 인원으로 시작한다. 정원을 현재 인원으로 줄여서
+    // 먼저 들어온 멤버의 초대 화면도 "전원 모임"이 되고, 이후 참여는 정원 초과로 막힌다.
+    @Transactional
+    public GroupResponse startWithCurrentMembers(UUID groupId, UUID userId) {
+        // join()과 같은 행을 잠가, 인원을 세는 사이에 새 멤버가 들어오지 못하게 한다.
+        Group group = groupRepository.findByIdForUpdate(groupId)
+                .orElseThrow(() -> new EntityNotFoundException("그룹을 찾을 수 없습니다."));
+        if (!group.getCreatedBy().equals(userId)) {
+            throw new IllegalArgumentException("방장만 일정을 시작할 수 있습니다.");
+        }
+        validateMember(groupId, userId);
+
+        group.closeRecruitment((int) groupMemberRepository.countById_GroupId(groupId));
+        return GroupResponse.from(group);
+    }
+
     public GroupInvitePreviewResponse previewByInviteCode(String inviteCode) {
         Group group = groupRepository.findByInviteCode(inviteCode)
                 .orElseThrow(() -> new EntityNotFoundException("초대 코드를 찾을 수 없습니다."));

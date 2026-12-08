@@ -1,6 +1,7 @@
 package com.bujirun.bujirun.domain.group.service;
 
 import com.bujirun.bujirun.domain.auth.repository.UserRepository;
+import com.bujirun.bujirun.domain.group.dto.request.CreateGroupRequest;
 import com.bujirun.bujirun.domain.group.dto.request.JoinGroupRequest;
 import com.bujirun.bujirun.domain.group.dto.response.GroupInvitePreviewResponse;
 import com.bujirun.bujirun.domain.group.entity.Group;
@@ -8,6 +9,8 @@ import com.bujirun.bujirun.domain.group.repository.GroupMemberRepository;
 import com.bujirun.bujirun.domain.group.repository.GroupRepository;
 import com.bujirun.bujirun.domain.itinerary.entity.Itinerary;
 import com.bujirun.bujirun.domain.itinerary.repository.ItineraryRepository;
+import jakarta.validation.Validation;
+import jakarta.validation.Validator;
 import org.junit.jupiter.api.Test;
 
 import java.util.Optional;
@@ -40,6 +43,58 @@ class GroupServiceTest {
                 .hasMessageContaining("이미 완성되어 참여가 종료된 일정");
 
         verify(groupMemberRepository, never()).save(any());
+    }
+
+    @Test
+    void 여행_인원은_1명부터_6명까지_허용한다() {
+        try (var factory = Validation.buildDefaultValidatorFactory()) {
+            Validator validator = factory.getValidator();
+            assertThat(validator.validate(new CreateGroupRequest("혼자 부산", 1))).isEmpty();
+            assertThat(validator.validate(new CreateGroupRequest("다같이 부산", 6))).isEmpty();
+            assertThat(validator.validate(new CreateGroupRequest("부산", 0))).isNotEmpty();
+            assertThat(validator.validate(new CreateGroupRequest("부산", 7))).isNotEmpty();
+        }
+    }
+
+    @Test
+    void 혼자_가는_여행을_만들면_정원_1명으로_저장되고_만든_사람이_멤버가_된다() {
+        UUID userId = UUID.randomUUID();
+        when(groupRepository.findByInviteCode(any())).thenReturn(Optional.empty());
+        when(groupRepository.save(any(Group.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        assertThat(groupService.create(new CreateGroupRequest("혼자 부산", 1), userId).maxMembers()).isEqualTo(1);
+
+        verify(groupMemberRepository).save(argThat(member -> member.getId().getUserId().equals(userId)));
+    }
+
+    @Test
+    void 방장이_현재_인원으로_시작하면_정원이_줄어_더는_참여할_수_없다() {
+        UUID groupId = UUID.randomUUID();
+        UUID leaderId = UUID.randomUUID();
+        UUID lateUserId = UUID.randomUUID();
+        Group group = spy(Group.builder().name("부산").inviteCode("LATE1234").createdBy(leaderId).maxMembers(4).build());
+        when(group.getId()).thenReturn(groupId);
+        when(groupRepository.findByIdForUpdate(groupId)).thenReturn(Optional.of(group));
+        when(groupRepository.findByInviteCodeForUpdate("LATE1234")).thenReturn(Optional.of(group));
+        when(groupMemberRepository.existsById_GroupIdAndId_UserId(groupId, leaderId)).thenReturn(true);
+        when(groupMemberRepository.countById_GroupId(groupId)).thenReturn(2L);
+
+        assertThat(groupService.startWithCurrentMembers(groupId, leaderId).maxMembers()).isEqualTo(2);
+        assertThatThrownBy(() -> groupService.join(new JoinGroupRequest("LATE1234"), lateUserId))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("정원이 초과");
+    }
+
+    @Test
+    void 방장이_아니면_현재_인원으로_시작할_수_없다() {
+        UUID groupId = UUID.randomUUID();
+        Group group = Group.builder().name("부산").inviteCode("CODE1234").createdBy(UUID.randomUUID()).maxMembers(4).build();
+        when(groupRepository.findByIdForUpdate(groupId)).thenReturn(Optional.of(group));
+
+        assertThatThrownBy(() -> groupService.startWithCurrentMembers(groupId, UUID.randomUUID()))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("방장만");
+        assertThat(group.getMaxMembers()).isEqualTo(4);
     }
 
     @Test

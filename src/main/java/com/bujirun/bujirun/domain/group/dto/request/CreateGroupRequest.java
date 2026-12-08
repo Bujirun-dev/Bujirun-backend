@@ -6,5 +6,5 @@ import jakarta.validation.constraints.Size;
 
 public record CreateGroupRequest(
         @Size(max = 100) String name,
-        @Min(2) @Max(6) Integer maxMembers
+        @Min(1) @Max(6) Integer maxMembers
 ) {}
