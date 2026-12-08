@@ -56,6 +56,10 @@ public class ItineraryVoteService {
     private static final Duration GENERATION_WAIT_TIMEOUT = Duration.ofSeconds(55);
     private static final Duration GENERATION_POLL_INTERVAL = Duration.ofMillis(1000);
 
+    // 정상적인 생성은 길어도 1분 남짓이라, 이보다 오래된 "generating"은 배포·장애로 서버가 내려가
+    // abandonGeneration()이 불리지 못한 자리로 본다. 안 비우면 그 그룹은 영영 일정을 못 만든다.
+    private static final Duration GENERATION_STALE_AFTER = Duration.ofMinutes(5);
+
     public Optional<GroupItineraryGenerateResponse> findActiveSession(UUID groupId) {
         return sessionRepository.findFirstByGroupIdAndStatusOrderByCreatedAtDesc(groupId, "voting")
                 .map(session -> {
@@ -90,6 +94,8 @@ public class ItineraryVoteService {
     // 원인). 그래서 예외를 여기서 삼키지 않고 트랜잭션 경계 밖(컨트롤러)까지 그대로 던져서,
     // 이 메서드의 트랜잭션이 정상적으로 롤백된 뒤에 호출부가 안전하게 잡도록 한다.
     public Optional<UUID> tryReserveGeneration(UUID groupId) {
+        sessionRepository.deleteStaleGenerating(groupId, LocalDateTime.now().minus(GENERATION_STALE_AFTER));
+
         // ID가 DB 시퀀스가 아니라 Hibernate에서 UUID로 미리 채번되므로, save()만 호출하면
         // 실제 INSERT(및 유니크 제약 검사)가 트랜잭션 커밋 시점(이 메서드가 리턴한 뒤)까지
         // 미뤄질 수 있다. 그러면 유니크 제약 위반을 이 요청 안에서 즉시 알 수 없으므로
@@ -132,9 +138,11 @@ public class ItineraryVoteService {
             if (active.isPresent()) {
                 return active;
             }
+            // 엔티티로 조회하면 안 된다 — 요청 동안 유지되는 영속성 컨텍스트(open-in-view)에 "생성 중"
+            // 상태(plansJson=null)가 캐시돼서, 생성이 끝난 뒤 위 findActiveSession이 같은 행을 찾아도
+            // 캐시된 빈 엔티티를 돌려받아 'argument "content" is null' 400이 났다.
             boolean stillGenerating = sessionRepository
-                    .findFirstByGroupIdAndStatusOrderByCreatedAtDesc(groupId, "generating")
-                    .isPresent();
+                    .existsByGroupIdAndStatusIn(groupId, List.of("generating"));
             if (!stillGenerating) {
                 return Optional.empty();
             }
