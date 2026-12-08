@@ -40,6 +40,17 @@ class SwipeServiceTest {
     }
 
     @Test
+    void 혼자인_그룹은_본인만_취향분석을_마치면_전원_완료다() {
+        UUID groupId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        when(groupMemberRepository.existsById_GroupIdAndId_UserId(groupId, userId)).thenReturn(true);
+        when(swipeSessionRepository.countDistinctCompletedUsersByGroupId(groupId)).thenReturn(1L);
+        when(groupMemberRepository.countById_GroupId(groupId)).thenReturn(1L);
+
+        assertThat(swipeService.getSwipeStatus(groupId, userId).isAllDone()).isTrue();
+    }
+
+    @Test
     void 생성_중이거나_투표_중인_세션이_없으면_generationStarted는_거짓이다() {
         UUID groupId = UUID.randomUUID();
         UUID userId = UUID.randomUUID();

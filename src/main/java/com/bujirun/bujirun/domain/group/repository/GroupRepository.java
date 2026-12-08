@@ -20,6 +20,10 @@ public interface GroupRepository extends JpaRepository<Group, UUID> {
     @Query("select g from Group g where g.inviteCode = :inviteCode")
     Optional<Group> findByInviteCodeForUpdate(@Param("inviteCode") String inviteCode);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select g from Group g where g.id = :id")
+    Optional<Group> findByIdForUpdate(@Param("id") UUID id);
+
     /**
      * "생성 중 이탈"로 방치된 그룹 id 목록.
      * 일정이 확정된 적이 없고(itineraries 미생성), 그룹 생성 이후 {@code cutoff} 시점까지
